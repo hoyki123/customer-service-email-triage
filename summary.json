@@ -1,0 +1,42 @@
+{
+  "counts": {
+    "refund_return": 17,
+    "shipping": 13,
+    "product_question": 15,
+    "other": 9
+  },
+  "representative_examples": {
+    "refund_return": {
+      "ticket_id": "HB-10241",
+      "subject": "Return request - boots too narrow",
+      "body": "Hi there,\n\nI ordered the Cascade 6\" Moc Toe Boot in a 10.5 and they're just too narrow across the ball of my foot. I've only tried them on indoors so they're still in perfect shape. Can I send them back for a refund? I'd rather not exchange, I think this last just isn't for me.\n\nThanks,\nMarcus",
+      "classification_confidence": 1.0,
+      "classification_rationale": "Marcus explicitly requests to send back the boots for a refund, making this an unambiguous return/refund request.",
+      "representative_reason": "It clearly and completely describes a standard return-for-refund request with a specific product, a common reason (fit issue), item condition noted, and an explicit preference for refund over exchange \u2014 making it a clean, well-formed, and highly typical example of the refund_return intent."
+    },
+    "shipping": {
+      "ticket_id": "HB-10250",
+      "subject": "Can I change my shipping address",
+      "body": "Just placed an order twenty minutes ago and used my old address by mistake. Can you update it before it ships? New address is 4417 Cottonwood Ln, Apt 2B, Boise ID 83702.",
+      "classification_confidence": 1.0,
+      "classification_rationale": "The customer explicitly requests an address change before the order ships, which is a delivery/shipping logistics issue.",
+      "representative_reason": "This email is a clean, well-formed, unambiguous shipping request\u2014address change before fulfillment\u2014with all relevant details provided (order timing, old vs. new address), making it a textbook example of the shipping intent category."
+    },
+    "product_question": {
+      "ticket_id": "HB-10260",
+      "subject": "battery life on the camp light",
+      "body": "The Lantern Co. Rechargeable Camp Light lists \"up to 40 hours\" - is that on the lowest setting? What do you actually get on high?",
+      "classification_confidence": 0.97,
+      "classification_rationale": "The customer is asking about product specs\u2014specifically battery life at different brightness settings\u2014for a specific item.",
+      "representative_reason": "This email is a clean, well-formed, single-intent product question about a specific feature (battery life on a listed item), with a clear and typical ask that requires product knowledge to answer, making it an ideal teaching example for the 'product_question' category."
+    },
+    "other": {
+      "ticket_id": "HB-10264",
+      "subject": "wholesale inquiry",
+      "body": "I run a small outfitter in Bend, OR and I'd like to carry a few of your house-brand pieces. Who handles wholesale / dealer accounts? Happy to send our resale cert.",
+      "classification_confidence": 1.0,
+      "classification_rationale": "The email is explicitly a wholesale/dealer account inquiry, which falls outside the three defined categories.",
+      "representative_reason": "This wholesale inquiry is a clean, well-written, clearly intentioned email that doesn't fit standard customer-service categories (order, return, shipping, account), making it an ideal, unambiguous teaching example of the 'other' intent category."
+    }
+  }
+}
