@@ -74,3 +74,50 @@ def classify_email(
         raise ValueError(f"Model did not return valid JSON: {text!r}") from e
 
     return EmailClassification.model_validate(data)
+
+
+REPRESENTATIVE_SYSTEM_PROMPT = """\
+You are selecting the single best example email to show a customer-service lead as *the* \
+representative case for the "{category}" intent category. Pick the email that most clearly \
+and typically embodies this category: well-formed, unambiguous, and a good teaching example. \
+Do not pick a rare edge case, an oddly formatted email (e.g. all-caps, garbled spacing), or an \
+unusually terse one, even if it was classified correctly - prefer the cleanest, most typical case.
+
+Respond with ONLY a single raw JSON object, no markdown code fences, matching exactly:
+{{"ticket_id": "<the chosen ticket_id, copied exactly>", "reason": "<one sentence on why it's the best representative>"}}
+"""
+
+
+def select_representative(
+    client: anthropic.Anthropic,
+    model: str,
+    category: str,
+    candidates: list[dict],
+) -> tuple[str, str]:
+    """Pick the single most representative email among all candidates in one category.
+
+    Returns (ticket_id, reason). Candidates must have at least one item.
+    """
+    listing = "\n\n".join(
+        f"<email ticket_id=\"{c['ticket_id']}\">\n"
+        f"<subject>{c['subject']}</subject>\n"
+        f"<body>{c['body']}</body>\n"
+        "</email>"
+        for c in candidates
+    )
+
+    with client.messages.stream(
+        model=model,
+        max_tokens=512,
+        system=REPRESENTATIVE_SYSTEM_PROMPT.format(category=category),
+        messages=[{"role": "user", "content": listing}],
+    ) as stream:
+        message = stream.get_final_message()
+
+    text = next(block.text for block in message.content if block.type == "text")
+    try:
+        data = _extract_json(text)
+    except json.JSONDecodeError as e:
+        raise ValueError(f"Model did not return valid JSON: {text!r}") from e
+
+    return data["ticket_id"], data["reason"]

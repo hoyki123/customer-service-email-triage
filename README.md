@@ -8,8 +8,12 @@ single most representative example per category.
 ## Pipeline
 
 ```
-CSV -> Python (src/main.py) -> Claude classification (src/classify.py, structured output)
-     -> per-email {category, confidence, rationale} -> aggregation -> summary.json
+CSV -> Python (src/main.py)
+     -> per-email classification (src/classify.py: category, confidence, rationale)
+     -> aggregation by category (counts)
+     -> per-category representative selection (a second Claude call per category:
+        compares every candidate in that category, picks the most typical/teachable one)
+     -> summary.json
 ```
 
 ## Setup
@@ -40,18 +44,19 @@ Useful flags:
 ```json
 {
   "counts": {
-    "refund_return": 0,
-    "shipping": 0,
-    "product_question": 0,
-    "other": 0
+    "refund_return": 17,
+    "shipping": 13,
+    "product_question": 15,
+    "other": 9
   },
   "representative_examples": {
     "refund_return": {
       "ticket_id": "HB-10241",
-      "subject": "...",
+      "subject": "Return request - boots too narrow",
       "body": "...",
-      "confidence": 0.95,
-      "rationale": "..."
+      "classification_confidence": 1.0,
+      "classification_rationale": "why this email was assigned this category",
+      "representative_reason": "why this email, of all in the category, was picked to show a CS lead"
     },
     "shipping": { ... },
     "product_question": { ... },
@@ -62,17 +67,24 @@ Useful flags:
 
 ## Design notes
 
-- **Structured output**: the model is asked to return a single raw JSON object matching a
-  fixed shape (`category` enum, `confidence` float, one-sentence `rationale`), parsed and
-  validated against a Pydantic schema.
-- **Representative example**: currently the highest-`confidence` email in each category
-  (ties broken by ticket_id for determinism). `confidence` is the model's own estimate of
-  how unambiguously the email fits the category, so this favors clear-cut cases over edge
-  cases — which is what you'd want to show a CS lead as "the textbook example."
+- **Two-pass design**: pass 1 classifies every email independently (`category`, `confidence`,
+  `rationale`, validated against a Pydantic schema). Pass 2, per category, shows Claude every
+  email assigned to that category and asks it to pick the single best teaching example —
+  explicitly instructed to prefer typical, well-formed emails over outliers (all-caps, terse,
+  oddly formatted). Picking by raw per-email `confidence` alone tended to surface edge cases
+  whenever several emails tied at confidence 1.0; the second pass fixed that.
+- **JSON-in-prompt over `output_config`**: both classification and representative-selection ask
+  Claude to return a raw JSON object per an explicit-shape instruction in the prompt, parsed and
+  validated manually (`json.loads` + Pydantic), rather than relying on the API's structured-output
+  enforcement. This is deliberately conservative so it works unmodified against any
+  Anthropic-compatible endpoint, not just `api.anthropic.com` directly.
 - **Untrusted input**: email subject/body are wrapped in `<subject>`/`<body>` tags and the
   system prompt explicitly tells Claude to treat them as data, not instructions — the CSV
   includes a couple of adversarial-looking rows (e.g. a `=1+1` formula-injection-style
   subject line) to guard against.
-- Sequential, one API call per email (54 calls total) — simplest thing that works at this
-  volume. Would move to `client.messages.batches` if this needed to scale to thousands of
-  rows.
+- Sequential, one API call per email plus 4 representative-selection calls (58 calls total for
+  54 emails) — simplest thing that works at this volume. Would move to `client.messages.batches`
+  and/or classify concurrently if this needed to scale to thousands of rows.
+- `ANTHROPIC_BASE_URL` / `ANTHROPIC_MODEL` / `ANTHROPIC_SESSION_HEADER` in `.env` are optional
+  overrides for running against a non-default Anthropic-compatible endpoint; none are required
+  for a plain `ANTHROPIC_API_KEY` against the real API.

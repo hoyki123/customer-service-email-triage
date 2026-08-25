@@ -16,7 +16,7 @@ from dotenv import load_dotenv
 
 load_dotenv()  # populate os.environ before DEFAULT_MODEL reads it below
 
-from .classify import classify_email
+from .classify import classify_email, select_representative
 from .models import Intent
 
 DEFAULT_MODEL = os.environ.get("ANTHROPIC_MODEL", "claude-sonnet-5")
@@ -27,15 +27,7 @@ def load_rows(csv_path: Path) -> list[dict]:
         return list(csv.DictReader(f))
 
 
-def pick_representative(rows: list[dict]) -> dict:
-    """Among rows already assigned to one category, pick the one to show a CS lead.
-
-    Heuristic: highest model confidence, tie-broken by ticket_id for determinism.
-    """
-    return max(rows, key=lambda r: (r["confidence"], r["ticket_id"]))
-
-
-def build_summary(classified: list[dict]) -> dict:
+def group_by_category(classified: list[dict]) -> tuple[dict, dict]:
     counts = {intent.value: 0 for intent in Intent}
     by_category: dict[str, list[dict]] = {intent.value: [] for intent in Intent}
 
@@ -44,19 +36,38 @@ def build_summary(classified: list[dict]) -> dict:
         counts[cat] += 1
         by_category[cat].append(row)
 
+    return counts, by_category
+
+
+def build_summary(
+    client: anthropic.Anthropic, model: str, classified: list[dict]
+) -> dict:
+    counts, by_category = group_by_category(classified)
+
     examples = {}
     for cat, rows in by_category.items():
         if not rows:
             examples[cat] = None
-            continue
-        best = pick_representative(rows)
-        examples[cat] = {
-            "ticket_id": best["ticket_id"],
-            "subject": best["subject"],
-            "body": best["body"],
-            "confidence": best["confidence"],
-            "rationale": best["rationale"],
-        }
+        elif len(rows) == 1:
+            best = rows[0]
+            reason = "Only email classified into this category."
+        else:
+            # Second pass: rather than trust each email's own confidence score,
+            # ask Claude to compare every candidate in the category and pick the
+            # one that best exemplifies it for a CS lead (typical, unambiguous,
+            # not an outlier in formatting or phrasing).
+            ticket_id, reason = select_representative(client, model, cat, rows)
+            best = next((r for r in rows if r["ticket_id"] == ticket_id), rows[0])
+
+        if rows:
+            examples[cat] = {
+                "ticket_id": best["ticket_id"],
+                "subject": best["subject"],
+                "body": best["body"],
+                "classification_confidence": best["confidence"],
+                "classification_rationale": best["rationale"],
+                "representative_reason": reason,
+            }
 
     return {"counts": counts, "representative_examples": examples}
 
@@ -101,7 +112,7 @@ def main() -> None:
         result = classify_email(client, args.model, row["subject"], row["body"])
         classified.append({**row, **result.model_dump()})
 
-    summary = build_summary(classified)
+    summary = build_summary(client, args.model, classified)
 
     Path(args.output).write_text(json.dumps(summary, indent=2))
     print(json.dumps(summary, indent=2))
